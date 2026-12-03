@@ -109,4 +109,4 @@ args=(
 	--chdir "$pwd_dir"
 )
 
-exec bwrap "${args[@]}" "$@"
+exec -c bwrap "${args[@]}" "$@"
