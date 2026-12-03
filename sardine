@@ -51,7 +51,8 @@ for path in "${ro_paths[@]}"; do
 done
 sandbox_user=${USER:-$(id -un)}
 
-path_prefix=$HOME/.local/bin:$HOME/.pi/agent/bin:$(dirname "$(command -v node)")
+tool_bin=$HOME/.sardine/bin
+path_prefix=$tool_bin:$HOME/.local/bin:$HOME/.pi/agent/bin:$(dirname "$(command -v node)")
 
 sandbox_env=(
 	--setenv HOME "$HOME"
@@ -105,7 +106,7 @@ sandbox_mounts=(
 	--bind "$venv_root" "$HOME/.venvs"
 	--bind "$HOME/.pi/agent" "$HOME/.pi/agent"
 	--bind "$pwd_dir" "$pwd_dir"
-	--ro-bind-try "$HOME/.local/bin/uv" "$HOME/.local/bin/uv"
+	--ro-bind-try "$HOME/.local/bin/uv" "$tool_bin/uv"
 )
 
 args=(
