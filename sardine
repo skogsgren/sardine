@@ -12,6 +12,14 @@ esac
 
 pwd_dir=$PWD
 
+pwd_real=$(realpath -e -- "$pwd_dir")
+home_real=$(realpath -e -- "$HOME")
+pwd_real=${pwd_real%/}
+if [ "$pwd_real" = "$home_real" ] || [ "${home_real#"$pwd_real"/}" != "$home_real" ]; then
+	printf 'sardine: refusing to run in %s: it exposes the host home directory\n' "$pwd_dir" >&2
+	exit 2
+fi
+
 state_root=${SANDBOX_STATE:-$HOME/.local/share/sardine}
 cache_root=${SANDBOX_CACHE:-$HOME/.cache/sardine}
 local_root=$state_root/local
