@@ -72,9 +72,16 @@ for var in ${SANDBOX_ENV:-}; do
 done
 
 gateway_env=${SARDINE_GATEWAY_ENV:-$HOME/.config/sardine/gateway.env}
-# shellcheck source=/dev/null
-[ -r "$gateway_env" ] && . "$gateway_env"
-sandbox_env+=(--setenv SARDINE_PROVIDERS "${SARDINE_PROVIDERS:-}")
+providers=
+if [ -r "$gateway_env" ]; then
+	# sourced in a subshell so the gateway's keys never enter this shell's env
+	providers=$(
+		# shellcheck source=/dev/null
+		. "$gateway_env" >/dev/null
+		printf '%s' "${SARDINE_PROVIDERS:-}"
+	) || true
+fi
+sandbox_env+=(--setenv SARDINE_PROVIDERS "$providers")
 
 sandbox_ns=(
 	--unshare-ipc
