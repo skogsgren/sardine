@@ -10,6 +10,12 @@ case "${1:-}" in
 -h | --help) usage; exit 0 ;;
 esac
 
+# set terminal title to command to run, not bwrap
+cmd_name=$(basename -- "$1")
+if [ -t 1 ]; then
+	printf '\033]2;%s\007' "$cmd_name" >/dev/tty || true
+fi
+
 pwd_dir=$PWD
 
 pwd_real=$(realpath -e -- "$pwd_dir")
@@ -125,4 +131,4 @@ args=(
 	--chdir "$pwd_dir"
 )
 
-exec -c bwrap "${args[@]}" "$@"
+exec -c -a "$cmd_name" bwrap "${args[@]}" "$@"
