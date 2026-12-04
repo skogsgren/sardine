@@ -7,101 +7,64 @@
        //\___=
           ''
 
-Minimal docker container harness setup --- tiny sardines in
-a tiny can if you will --- tailored at keeping agents out of
-unwanted credential usage while being flexible and
-extensible to the point of being dangerous if you want to.
-Who am I to say you can't shoot yourself in the foot?  I'm
-not your mother.
-
-It works in a setup where the API key is injected
-by an isolated Caddy gateway container. The sandbox image
-has a persistent docker volume for things like installing
-harnesses, caches etc. Just think of it as a small Linux
-installation that you can use as you normally would.
-
-While minimal, some things are included:
-
-    - python3 (w. numpy, pandas, matplotlib)
-    - python3 tooling (uv, poetry, ruff)
-    - node, fnm
-    - git, jq, ripgrep, wget, sqlite3, htop
-    - pi, opencode
+Tiny sardines in a tiny can. A bubblewrap sandbox with the
+purpose of keeping agents away from host credentials, plus a
+Caddy gateway on the host that holds the real API keys, so
+the sandbox never has one of its own.
 
 o-----------------o
 |   QUICK START   |
 o-----------------o
 
-If you're on Mac, install something like Colima to get
-the docker daemon:
+First make sure dependencies are installed:
 
-    brew install colima
-    colima start
+    sudo apt install bubblewrap caddy
 
-Set environment variables on host machine:
+Then install the script and systemd service for the gateway:
 
-    SANDBOX_PROJECT_FOLDER
-        The working directory the sandbox uses.
-    GATEWAY_URL (optional)
-        The LiteLLM endpoint URL.
-    GATEWAY_KEY (optional)
-        The LiteLLM API key.
-    OPENAI_API_KEY (optional)
-        The OpenAI API key, read by the gateway only.
-    OPENROUTER_API_KEY (optional)
-        The OpenRouter API key, read by the gateway only.
-    SARDINE_LITELLM_ENABLED (optional)
-        Set to 1 to enable LiteLLM.
-    SARDINE_OPENAI_ENABLED (optional)
-        Set to 1 to enable OpenAI.
-    SARDINE_OPENROUTER_ENABLED (optional)
-        Set to 1 to enable OpenRouter.
+    ./install.sh
 
-Build and start the containers:
+Edit the env file with the right keys:
 
-    docker-compose -f compose.yaml -f compose.dev.yaml up -d --build
+    ~/.config/sardine/gateway.env
 
-Then enter the sandbox using docker exec:
+Restart the gateway:
 
-    docker exec -it sardine bash
+    systemctl --user restart sardine-gateway
 
-Install whatever tools you want inside the sandbox as you
-normally would. This will persist after reboots etc. To make
-it a bit less cumbersome and easier to use, you can create
-aliases to get you directly into a harness or tool:
+You end up with the following installed files:
 
-    alias sardine="docker exec -it sardine bash"
-    alias pi="docker exec -it sardine pi"
+    ~/.local/bin/sardine
+    ~/.config/sardine/Caddyfile
+    ~/.config/sardine/gateway.env
+    ~/.config/systemd/user/sardine-gateway.service
+
+Then you can enter the sandbox with the sardine command.
 
                                           ;,//;,    ,;/
                                          o:::::::;;///
                                         >::::::::;;\\\
                                           ''\\\\\'" ';\
 
-Also, if you think the docker notices are annoying once you
-leave the sandbox, set the following environment variable on
-the host:
+Here's a neat bash function, for example, to open pi inside
+the sandbox in ~/projects:
 
-    export DOCKER_CLI_HINTS=false
-
-Lastly, if you're using colima: by default there's a 2Gb RAM
-limit, which can OOM if you run a lot of processes. Edit
-~/.colima/default/colima.yaml and adjust accordingly.
+spi() {
+    ( cd "$HOME/projects" && exec sardine pi "$@" )
+}
 
 o--------------------o
 |  PR REVIEW SCRIPT  |
 o--------------------o
 
-./scripts/sardine-pr is an included script, which is run on
-the host machine to clone a PR including comments etc to aid
-in agent-supported PR reviews. To run it, run this from
-host:
+./scripts/sardine-pr runs on the host to clone a PR including
+its comments, to aid agent-supported reviews:
 
     ./scripts/sardine-pr <owner/repo> <pull-number>
 
-That clones the repo into a host cache, fetches
-refs/pull/<n>/head, and writes a self-contained review
-folder inside $SANDBOX_PROJECT_FOLDER:
+It writes a self-contained folder under
+$SANDBOX_PROJECT_FOLDER, which the script needs set (the
+sandbox itself no longer reads it):
 
     reviews/<owner>__<repo>__pr-<n>/
         README.md                  orientation for the agent
@@ -123,25 +86,27 @@ o----------------o
 |   PI HARNESS   |
 o----------------o
 
-To enable dynamic model discovery and provider registration
-(LiteLLM, OpenAI, OpenRouter):
+Dynamic model discovery and provider registration. It is a
+copy, not a symlink, so re-copy after editing it:
 
     mkdir -p ~/.pi/agent/extensions
     cp harnesses/pi/dynamic_discovery.ts ~/.pi/agent/extensions/
+
+Then /reload inside a running pi, or restart it.
 
 o------------------o
 | OPENCODE HARNESS |
 o------------------o
 
-To enable model discovery and provider registration
-(LiteLLM, OpenAI, OpenRouter):
+Generates an OpenCode provider config from the gateway's
+model catalogs:
 
     mkdir -p ~/.config/opencode
     sh harnesses/opencode/litellm.sh
 
-To refresh on every launch, define an alias like this:
+To refresh on every launch, keep a copy and define an alias:
 
-    cp harnesses/opencode/litellm.sh ~/.config/opencode/litellm.sh
-    alias opencode='docker exec -it sardine sh -c "sh ~/.config/opencode/litellm.sh >/dev/null; exec opencode"'
+    cp harnesses/opencode/litellm.sh ~/.config/opencode/
+    alias opencode='sardine bash -c "sh ~/.config/opencode/litellm.sh >/dev/null; exec opencode"'
 
 " vim: set autoindent tw=60 cc=60 formatoptions+=t:

@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+	printf 'usage: sandbox <command> [args...]\n'
+}
+
+case "${1:-}" in
+'') usage >&2; exit 2 ;;
+-h | --help) usage; exit 0 ;;
+esac
+
+# set terminal title to command to run, not bwrap
+cmd_name=$(basename -- "$1")
+if [ -t 1 ]; then
+	printf '\033]2;%s\007' "$cmd_name" >/dev/tty || true
+fi
+
+pwd_dir=$PWD
+
+pwd_real=$(realpath -e -- "$pwd_dir")
+home_real=$(realpath -e -- "$HOME")
+pwd_real=${pwd_real%/}
+if [ "$pwd_real" = "$home_real" ] || [ "${home_real#"$pwd_real"/}" != "$home_real" ]; then
+	printf 'sardine: refusing to run in %s: it exposes the host home directory\n' "$pwd_dir" >&2
+	exit 2
+fi
+
+state_root=${SANDBOX_STATE:-$HOME/.local/share/sardine}
+cache_root=${SANDBOX_CACHE:-$HOME/.cache/sardine}
+local_root=$state_root/local
+venv_root=$state_root/venvs
+mkdir -p "$cache_root" "$local_root/bin" "$venv_root"
+
+ro_paths=(
+	/usr
+	/usr/local
+	/opt
+	/bin /sbin /lib /lib32 /lib64 /libx32
+	/etc/alternatives
+	/etc/bash_completion.d
+	/etc/gai.conf
+	/etc/group
+	/etc/host.conf
+	/etc/hostname
+	/etc/hosts
+	/etc/ld.so.cache
+	/etc/ld.so.conf
+	/etc/ld.so.conf.d
+	/etc/localtime
+	/etc/nsswitch.conf
+	/etc/passwd
+	/etc/profile.d
+	/etc/protocols
+	/etc/resolv.conf
+	/etc/services
+	/etc/ssl
+	/etc/terminfo
+	/etc/timezone
+)
+ro_args=()
+for path in "${ro_paths[@]}"; do
+	[ -e "$path" ] || continue
+	ro_args+=(--ro-bind "$path" "$path")
+done
+sandbox_user=${USER:-$(id -un)}
+
+tool_bin=$HOME/.sardine/bin
+path_prefix=$tool_bin:$HOME/.local/bin:$HOME/.pi/agent/bin:$(dirname "$(command -v node)")
+
+sandbox_env=(
+	--setenv HOME "$HOME"
+	--setenv USER "$sandbox_user"
+	--setenv LOGNAME "$sandbox_user"
+	--setenv SHELL /bin/bash
+	--setenv TERM "${TERM:-xterm-256color}"
+	--setenv LANG "${LANG:-C.UTF-8}"
+	--setenv TMPDIR /tmp
+	--setenv PATH "$path_prefix:/usr/local/bin:/usr/bin:/bin"
+	--setenv NPM_CONFIG_PREFIX "$HOME/.local"
+	--setenv NPM_CONFIG_CACHE "$HOME/.cache/npm"
+)
+[ -n "${COLORTERM:-}" ] && sandbox_env+=(--setenv COLORTERM "$COLORTERM")
+[ -n "${TZ:-}" ] && sandbox_env+=(--setenv TZ "$TZ")
+for var in ${SANDBOX_ENV:-}; do
+	[ -n "${!var:-}" ] && sandbox_env+=(--setenv "$var" "${!var}")
+done
+
+gateway_env=${SARDINE_GATEWAY_ENV:-$HOME/.config/sardine/gateway.env}
+providers=
+if [ -r "$gateway_env" ]; then
+	# sourced in a subshell so the gateway's keys never enter this shell's env
+	providers=$(
+		# shellcheck source=/dev/null
+		. "$gateway_env" >/dev/null
+		printf '%s' "${SARDINE_PROVIDERS:-}"
+	) || true
+fi
+sandbox_env+=(--setenv SARDINE_PROVIDERS "$providers")
+
+sandbox_ns=(
+	--unshare-ipc
+	--unshare-pid
+	--unshare-uts
+	--unshare-cgroup-try
+	--hostname sandbox
+	--cap-drop ALL
+	--die-with-parent
+)
+
+sandbox_mounts=(
+	"${ro_args[@]}"
+	--tmpfs /tmp
+	--dev /dev
+	--proc /proc
+	--tmpfs "$HOME"
+	--bind "$HOME/.nvm" "$HOME/.nvm"
+	--bind "$cache_root" "$HOME/.cache"
+	--bind "$local_root" "$HOME/.local"
+	--bind "$venv_root" "$HOME/.venvs"
+	--bind "$HOME/.pi/agent" "$HOME/.pi/agent"
+	--bind "$pwd_dir" "$pwd_dir"
+	--ro-bind-try "$HOME/.local/bin/uv" "$tool_bin/uv"
+)
+
+args=(
+	--clearenv
+	"${sandbox_env[@]}"
+	"${sandbox_ns[@]}"
+	"${sandbox_mounts[@]}"
+	--chdir "$pwd_dir"
+)
+
+exec -c -a "$cmd_name" bwrap "${args[@]}" "$@"

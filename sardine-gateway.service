@@ -1,0 +1,13 @@
+[Unit]
+Description=sardine gateway (Caddy)
+Documentation=file:%h/.config/sardine/Caddyfile
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/sardine/gateway.env
+ExecStart=/usr/bin/caddy run --config %h/.config/sardine/Caddyfile --adapter caddyfile
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

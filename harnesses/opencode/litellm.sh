@@ -7,10 +7,18 @@ GATEWAY="${GATEWAY%/litellm}"
 GATEWAY="${GATEWAY%/}"
 CONFIG="${CONFIG:-$HOME/.config/opencode/opencode.json}"
 
+# SARDINE_PROVIDERS is the gateway's provider list, space separated
+has_provider() {
+  case " ${SARDINE_PROVIDERS:-} " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
+
 has_litellm=0
 litellm_p="{}"
 litellm_m="{}"
-if [ "${SARDINE_LITELLM_ENABLED:-}" = "1" ] && curl -fsS -o /dev/null --max-time 3 "$GATEWAY/litellm/model_group/info" 2>/dev/null; then
+if has_provider litellm && curl -fsS -o /dev/null --max-time 3 "$GATEWAY/litellm/model_group/info" 2>/dev/null; then
   catalog=$(curl -fsS --max-time 5 "$GATEWAY/litellm/model_group/info" 2>/dev/null || echo '{"data":[]}')
   models=$(printf '%s' "$catalog" | jq -c '
     [.data[]
@@ -56,7 +64,7 @@ fi
 
 has_openai=0
 openai_p="{}"
-if [ "${SARDINE_OPENAI_ENABLED:-}" = "1" ] && curl -fsS -o /dev/null --max-time 3 "$GATEWAY/openai/v1/models" 2>/dev/null; then
+if has_provider openai && curl -fsS -o /dev/null --max-time 3 "$GATEWAY/openai/v1/models" 2>/dev/null; then
   catalog=$(curl -fsS --max-time 5 "$GATEWAY/openai/v1/models" 2>/dev/null || echo '{"data":[]}')
   models=$(printf '%s' "$catalog" | jq -c '
     [.data[]
@@ -92,7 +100,7 @@ fi
 
 has_openrouter=0
 openrouter_p="{}"
-if [ "${SARDINE_OPENROUTER_ENABLED:-}" = "1" ] && curl -fsS -o /dev/null --max-time 3 "$GATEWAY/openrouter/v1/auth/key" 2>/dev/null; then
+if has_provider openrouter && curl -fsS -o /dev/null --max-time 3 "$GATEWAY/openrouter/v1/auth/key" 2>/dev/null; then
   catalog=$(curl -fsS --max-time 5 "$GATEWAY/openrouter/v1/models" 2>/dev/null || echo '{"data":[]}')
   models=$(printf '%s' "$catalog" | jq -c '
     [.data[]
