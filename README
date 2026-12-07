@@ -57,24 +57,23 @@ o--------------------o
 |  PR REVIEW SCRIPT  |
 o--------------------o
 
-./scripts/sardine-pr runs on the host to clone a PR including
-its comments, to aid agent-supported reviews:
+./scripts/sardine-pr runs on the host to clone a PR
+including its comments, to aid agent-supported reviews:
 
-    ./scripts/sardine-pr <owner/repo> <pull-number>
+    ./scripts/sardine-pr [--dest DIR] <owner/repo> <pull-number>
 
-It writes a self-contained folder under
-$SANDBOX_PROJECT_FOLDER, which the script needs set (the
-sandbox itself no longer reads it):
+It writes a self-contained folder under <dest>, defaulting
+to $PWD:
 
-    reviews/<owner>__<repo>__pr-<n>/
+    <owner>__<repo>__pr-<n>/
         README.md                  orientation for the agent
         meta/pr.json               body, comments, reviews, files
         meta/review-comments.json  inline review comments
         meta/pr.diff               unified diff
         repo/                      checkout of the PR head
 
-Requires python3 (standard library only) and the gh CLI,
-authenticated on the host:
+Requires python3 (stdlib only) and the gh CLI, authenticated
+on the host:
 
     gh auth login
 

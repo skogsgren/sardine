@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Grab a GitHub pull request -> $SANDBOX_PROJECT_FOLDER/reviews
-scripts/sardine-pr <owner/repo> <pr-number>
-"""
+"""Grab a GitHub pull request -> <dest>/<owner>__<repo>__pr-<n>"""
 
+import argparse
 import json
 import os
 import re
@@ -56,23 +55,33 @@ The checkout is self-contained, `pr-{pr}` is the PR head, `_base` the base tip:
 
 
 def main() -> None:
-    if len(sys.argv) != 3 or sys.argv[1] in ("-h", "--help"):
-        sys.exit(f"usage: {PROG} <owner/repo> <pr-number>")
-    repo, pr = sys.argv[1], sys.argv[2]
+    parser = argparse.ArgumentParser(
+        prog=PROG,
+        description="Grab a GitHub pull request into <dest>/<owner>__<repo>__pr-<n>.",
+    )
+    parser.add_argument("repo", metavar="owner/repo")
+    parser.add_argument("pr", metavar="pull-number")
+    parser.add_argument(
+        "--dest",
+        type=Path,
+        default=Path.cwd(),
+        metavar="DIR",
+        help="destination folder, default: the current directory",
+    )
+    args = parser.parse_args()
+    repo, pr = args.repo, args.pr
     if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo):
         sys.exit(f"{PROG}: expected <owner/repo>, got: {repo}")
     if not re.fullmatch(r"[0-9]+", pr):
         sys.exit(f"{PROG}: expected a numeric pull request number, got: {pr}")
+    dest = args.dest.expanduser()
 
-    project = os.environ.get("SANDBOX_PROJECT_FOLDER")
-    if not project:
-        sys.exit(f"{PROG}: SANDBOX_PROJECT_FOLDER is not set")
     missing = [t for t in ("git", "gh") if shutil.which(t) is None]
     if missing:
         sys.exit(f"{PROG}: not found on PATH: {', '.join(missing)}")
 
     slug = repo.replace("/", "__", 1)
-    meta = Path(project) / "reviews" / f"{slug}__pr-{pr}" / "meta"
+    meta = dest / f"{slug}__pr-{pr}" / "meta"
     meta.mkdir(parents=True, exist_ok=True)
 
     view = json.loads(sh("gh", "pr", "view", pr, "-R", repo, "--json", FIELDS))
@@ -91,7 +100,7 @@ def main() -> None:
     (meta / "review-comments.json").write_text(json.dumps(comments, indent=2) + "\n")
 
     cache_home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    cache = cache_home / "sardine-repos" / slug
+    cache = cache_home / "sardine" / "repos" / slug
     if not (cache / ".git").is_dir():
         shutil.rmtree(cache, ignore_errors=True)
         cache.parent.mkdir(parents=True, exist_ok=True)
