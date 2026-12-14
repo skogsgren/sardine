@@ -93,6 +93,16 @@ copy, not a symlink, so re-copy after editing it:
 
 Then /reload inside a running pi, or restart it.
 
+o----------------o
+|   PIG HARNESS  |
+o----------------o
+
+Identical to pi, but written in go so cooler (⌐■_■):
+
+    mkdir -p ~/.pig/agent/extensions
+    cp -r harnesses/pig/dynamic-discovery/ \
+        ~/.pig/agent/extensions/dynamic-discovery
+
 o------------------o
 | OPENCODE HARNESS |
 o------------------o

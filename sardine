@@ -119,6 +119,7 @@ sandbox_mounts=(
 	--bind "$local_root" "$HOME/.local"
 	--bind "$venv_root" "$HOME/.venvs"
 	--bind "$HOME/.pi/agent" "$HOME/.pi/agent"
+	--bind-try "$HOME/.pig" "$HOME/.pig"
 	--bind "$pwd_dir" "$pwd_dir"
 	--ro-bind-try "$HOME/.local/bin/uv" "$tool_bin/uv"
 )
