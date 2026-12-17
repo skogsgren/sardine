@@ -13,6 +13,20 @@ async function checkRoute(path: string): Promise<boolean> {
   }
 }
 
+// Map the gateway's per-model supported reasoning efforts onto pi thinking
+// levels: null hides a level, xhigh/max are opt-in (only set when advertised).
+function thinkingLevelMap(efforts: string[]): Record<string, string | null> | undefined {
+  if (!efforts?.length) return undefined;
+  const map: Record<string, string | null> = {};
+  for (const level of ["minimal", "low", "medium", "high"]) {
+    map[level] = efforts.includes(level) ? level : null;
+  }
+  for (const level of ["xhigh", "max"]) {
+    if (efforts.includes(level)) map[level] = level;
+  }
+  return map;
+}
+
 async function fetchLiteLLMModels() {
   try {
     const res = await fetch(`${GATEWAY}/litellm/model_group/info`, {
@@ -26,6 +40,7 @@ async function fetchLiteLLMModels() {
       contextWindow: g.max_input_tokens || 128_000,
       maxTokens: g.max_output_tokens || 16_384,
       reasoning: Boolean(g.supports_reasoning),
+      thinkingLevelMap: thinkingLevelMap(g.supported_reasoning_efforts ?? []),
       input: g.supports_vision ? ["text", "image"] : ["text"],
       cost: {
         input: (g.input_cost_per_token || 0) * 1e6,

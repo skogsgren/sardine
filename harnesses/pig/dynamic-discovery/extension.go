@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,13 +17,14 @@ const gateway = "http://127.0.0.1:8080"
 var httpClient = &http.Client{Timeout: 3 * time.Second}
 
 type modelGroup struct {
-	ModelGroup         string   `json:"model_group"`
-	MaxInputTokens     float64  `json:"max_input_tokens"`
-	MaxOutputTokens    float64  `json:"max_output_tokens"`
-	SupportsReasoning  bool     `json:"supports_reasoning"`
-	SupportsVision     bool     `json:"supports_vision"`
-	InputCostPerToken  float64  `json:"input_cost_per_token"`
-	OutputCostPerToken float64  `json:"output_cost_per_token"`
+	ModelGroup                string   `json:"model_group"`
+	MaxInputTokens            float64  `json:"max_input_tokens"`
+	MaxOutputTokens           float64  `json:"max_output_tokens"`
+	SupportsReasoning         bool     `json:"supports_reasoning"`
+	SupportedReasoningEfforts []string `json:"supported_reasoning_efforts"`
+	SupportsVision            bool     `json:"supports_vision"`
+	InputCostPerToken         float64  `json:"input_cost_per_token"`
+	OutputCostPerToken        float64  `json:"output_cost_per_token"`
 }
 
 func checkRoute(path string) bool {
@@ -32,6 +34,30 @@ func checkRoute(path string) bool {
 	}
 	defer res.Body.Close()
 	return res.StatusCode >= 200 && res.StatusCode < 300
+}
+
+// thinkingLevelMap maps the gateway's per-model supported reasoning efforts
+// onto PiG thinking levels: nil hides a level, xhigh/max are opt-in (only set
+// when advertised). An empty list yields nil, so the model keeps the default
+// level set.
+func thinkingLevelMap(efforts []string) map[string]any {
+	if len(efforts) == 0 {
+		return nil
+	}
+	m := make(map[string]any, 6)
+	for _, level := range []string{"minimal", "low", "medium", "high"} {
+		if slices.Contains(efforts, level) {
+			m[level] = level
+		} else {
+			m[level] = nil
+		}
+	}
+	for _, level := range []string{"xhigh", "max"} {
+		if slices.Contains(efforts, level) {
+			m[level] = level
+		}
+	}
+	return m
 }
 
 // fetchLiteLLMModels is both the initial catalog fetch and the provider's
@@ -68,7 +94,7 @@ func fetchLiteLLMModels(_ sdk.RefreshModelsContext) ([]map[string]any, error) {
 		if maxTokens == 0 {
 			maxTokens = 16_384
 		}
-		models = append(models, map[string]any{
+		entry := map[string]any{
 			"type":          "chat",
 			"id":            g.ModelGroup,
 			"name":          g.ModelGroup,
@@ -82,7 +108,11 @@ func fetchLiteLLMModels(_ sdk.RefreshModelsContext) ([]map[string]any, error) {
 				"cacheRead":  0,
 				"cacheWrite": 0,
 			},
-		})
+		}
+		if tm := thinkingLevelMap(g.SupportedReasoningEfforts); tm != nil {
+			entry["thinkingLevelMap"] = tm
+		}
+		models = append(models, entry)
 	}
 	return models, nil
 }
