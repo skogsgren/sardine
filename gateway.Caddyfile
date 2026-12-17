@@ -57,6 +57,15 @@ http://127.0.0.1:8080 {
 		}
 	}
 
+	handle /litellm/user/daily/activity {
+		uri strip_prefix /litellm
+		reverse_proxy {$GATEWAY_URL:http://127.0.0.1:4000} {
+			header_up Host {upstream_hostport}
+			header_up Authorization "Bearer {env.GATEWAY_KEY}"
+			header_up x-litellm-api-key "Bearer {env.GATEWAY_KEY}"
+		}
+	}
+
 	# Block all other paths (key admin, user info, team management, etc.)
 	handle {
 		respond "Access Denied" 403
